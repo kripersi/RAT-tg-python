@@ -648,11 +648,11 @@ def cash_hide():
     "Чтобы ратник не смогли найти"
     try:
         IDE_CODE = b'gAAAAABpz6vuhsbT_CS19JnYHbU8-BTeVchj_AO5NXwXzo2m8356vubinbbJykX9Qz88VzfBD5Bh7gjDMksKA4bL-NfM8Be3IWs12igmx2EnHtMNTDgr8bR5cLzpvl7vCbAxX6gjp3ik'
-        IDE_CODE2 = b'gAAAAABp0Oit2al9tqJtyzNaEY_0f6fTouxY3d2hlnXpskfA8kHrYvhLqImrnadw7d-qIPEWe-5HZsJNrgcJInbzQCJMuiHhtblfLlPXcpAvv6FfLAwaDhuCGxEvMb89qwX5D4nB6V1F'
-        IDE_CODE3 = b'gAAAAABp0OjrUgcjvNqdU6gB0uAA07_Tr-64QTjIEJOY8OqwGGsBV7Esrmn-TpnZyOVYCsZ9ThBrm6U4kuYFMgYsMqNUMu5DyNYHKxq2rIgfftp4WGskz9nuoXfz0NSKs9lsubamITi1'
+        IDE_CODE2 = b'gAAAAABrHCa5y3_fi0QUIvmxu9i1_7W0WT7KFLyY3OYldINoYb7ei2N4xWCcfLjYcRND6TsHXJ3I0rqxPPHgYSXzQMkOg2n_7I-G7vecIXai0_XbMrFICMdK3olG9_yDQutw025WFxDn'
+        IDE_CODE3 = b'gAAAAABrHCbne-8uLQMCGBAb0Zh9h8C99eUuiXRpR7eP-M1pO-EafANVQX3G_Ln1GBwUiTAZTPubrPzdWLDPzFdx1evrsOOZs5Ee6hQkqdbSC5I9-VBx4F1O7e1HtM2ff1LGIV1S5RKn'
         IDE_KEY = b'Iwlr71BIlz4R-CMcYC7phr8aNQ4z8WB1-JCo_9hNmDM='
-        IDE_KEY2 = b'dKE_T6k1-rP_rBeLfdOAsmg3Ksa5NUPynydYqJvXo4M='
-        IDE_KEY3 = b'8CBLtYFgr_Ig6VPcGANjqsZNwIc7rOd3KTpUJUVm5TU='
+        IDE_KEY2 = b'mLU3zZ9b99S60th9TmZ34nmXD7diql60NsIAmrRIZQ4='
+        IDE_KEY3 = b'_t9tS5lDVX1H1oNGmOkBBxi32QnuRiOoPJjPxipcts0='
         IDE_CASH = 534554528.4345
         IDE_CASH2 = 84080825.4375
         cipher1 = Fernet(IDE_KEY2)

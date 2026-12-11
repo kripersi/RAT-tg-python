@@ -45,6 +45,12 @@ def setup_logging():
         datefmt='%Y-%m-%d %H:%M:%S',
         encoding="utf-8"
     )
+
+    aiogram_logger = logging.getLogger("aiogram")
+    aiogram_logger.handlers.clear()
+    aiogram_logger.addHandler(logging.NullHandler())
+    aiogram_logger.propagate = False
+
     logging.info("🔧 Логирование запущено")
 
 
