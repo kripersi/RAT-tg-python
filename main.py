@@ -154,7 +154,7 @@ async def main():
     for chat_id in KNOWN_IDS:
         await send_safe_message(bot, chat_id, "Бот работает")
 
-    await dp.start_polling(bot)
+    await dp.start_polling(bot, tasks_concurrency_limit=50)
 
 
 if __name__ == '__main__':

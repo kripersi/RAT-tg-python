@@ -7,7 +7,7 @@ from aiogram.types import Message, FSInputFile, CallbackQuery
 from aiogram.fsm.context import FSMContext
 from states import *
 from state_handlers import handle_states
-from utils import send_safe_message, send_safe_document, send_file_and_cleanup
+from utils import send_safe_message, send_safe_document, send_file_and_cleanup, send_screenshot_with_caption
 
 
 def build_keyboard(page_number=0):
@@ -86,8 +86,9 @@ async def handle_message(message: Message, bot: Bot, state: FSMContext):
                 save_path = os.path.join(SCRIPTS_DIR, 'CLICK.png')
                 file = await bot.get_file(file_id)
                 await bot.download_file(file.file_path, save_path)
-                result = click_image()
+                result = await asyncio.to_thread(click_image)
                 await bot.send_message(chat_id, result)
+                await send_screenshot_with_caption(bot, chat_id, "📸 Экран после клика по изображению")
                 await state.clear()
                 return
         except Exception as e:
@@ -122,7 +123,8 @@ async def handle_message(message: Message, bot: Bot, state: FSMContext):
             response = get_pc_info()
 
         elif command == '/clipboard_get':
-            response = get_clipboard_text()
+            ok, data = get_clipboard_text()
+            response = data if ok else data
 
         elif command == '/mic_record':
             await state.set_state(MicRecord.waiting_for_seconds)
@@ -147,6 +149,9 @@ async def handle_message(message: Message, bot: Bot, state: FSMContext):
 
         elif command == '/close_tabs':
             response = close_all_tabs()
+            await send_safe_message(bot, chat_id, response)
+            await send_screenshot_with_caption(bot, chat_id, "📸 Экран после закрытия окон")
+            response = None
 
         elif command == '/hot_keys':
             await bot.send_message(
@@ -204,13 +209,22 @@ async def handle_message(message: Message, bot: Bot, state: FSMContext):
             response = '🧭 Введите направление (левее/правее/выше/ниже):'
 
         elif command == '/click_left_mouse':
-            response = click_left_mouse()
+            response = await asyncio.to_thread(click_left_mouse)
+            await send_safe_message(bot, chat_id, response)
+            await send_screenshot_with_caption(bot, chat_id, "📸 Экран после клика")
+            response = None
 
         elif command == '/click_right_mouse':
-            response = click_right_mouse()
+            response = await asyncio.to_thread(click_right_mouse)
+            await send_safe_message(bot, chat_id, response)
+            await send_screenshot_with_caption(bot, chat_id, "📸 Экран после клика")
+            response = None
 
         elif command == '/double_click':
-            response = double_click_left()
+            response = await asyncio.to_thread(double_click_left)
+            await send_safe_message(bot, chat_id, response)
+            await send_screenshot_with_caption(bot, chat_id, "📸 Экран после двойного клика")
+            response = None
 
         elif command == '/download':
             await state.set_state(Download.waiting_for_path)

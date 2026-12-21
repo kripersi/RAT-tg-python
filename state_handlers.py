@@ -3,7 +3,8 @@ from aiogram import Bot
 from aiogram.types import Message
 from aiogram.fsm.context import FSMContext
 from states import *
-from utils import send_safe_message, send_safe_document, send_file_and_cleanup
+from utils import send_safe_message, send_safe_document, send_file_and_cleanup, send_screenshot_with_caption
+import asyncio
 
 
 async def handle_states(message: Message, bot: Bot, state: FSMContext, command: str):
@@ -18,12 +19,13 @@ async def handle_states(message: Message, bot: Bot, state: FSMContext, command: 
         if len(parts) == 2:
             try:
                 x, y = int(parts[0]), int(parts[1])
-                response = move_mouse_coord(x, y)
+                response = await asyncio.to_thread(move_mouse_coord, x, y)
             except:
                 response = '❌ Введите два числа: x и y'
         else:
             response = '❌ Введите координаты через пробел: x y'
         await send_safe_message(bot, chat_id, response)
+        await send_screenshot_with_caption(bot, chat_id, "📸 Экран после перемещения мыши")
         return True
 
     # MoveMouseDirection
@@ -44,46 +46,51 @@ async def handle_states(message: Message, bot: Bot, state: FSMContext, command: 
         await state.clear()
         try:
             offset = int(command)
-            result = move_mouse_direction(direction, offset)
+            result = await asyncio.to_thread(move_mouse_direction, direction, offset)
             response = result if result else f'❌ Ошибка перемещения'
         except:
             response = '❌ Введите число'
         await send_safe_message(bot, chat_id, response)
+        await send_screenshot_with_caption(bot, chat_id, "📸 Экран после перемещения мыши")
         return True
 
     # MsgBox
     elif current_state == MsgBox.waiting_for_text.state:
         await state.clear()
-        response = msg_box(command)
+        response = await asyncio.to_thread(msg_box, command)
         await send_safe_message(bot, chat_id, response)
+        await send_screenshot_with_caption(bot, chat_id, "📸 Экран после окна сообщения")
         return True
 
     # MessageWrite
     elif current_state == MessageWrite.waiting_for_text.state:
         await state.clear()
-        response = message_write(command)
+        response = await asyncio.to_thread(message_write, command)
         await send_safe_message(bot, chat_id, response)
+        await send_screenshot_with_caption(bot, chat_id, "📸 Экран после ввода текста")
         return True
 
     # CmdExec
     elif current_state == CmdExec.waiting_for_command.state:
         await state.clear()
-        result = execute_cmd(command)
+        result = await asyncio.to_thread(execute_cmd, command)
         temp_path = os.path.join(LOG_DIR, 'cmd_output.txt')
         with open(temp_path, 'w', encoding='utf-8') as f:
             f.write(result)
         await send_file_and_cleanup(bot, chat_id, temp_path)
         await send_safe_message(bot, chat_id, result[:700])
+        await send_screenshot_with_caption(bot, chat_id, "📸 Экран после выполнения CMD")
         return True
 
     # PythonExec
     elif current_state == PythonExec.waiting_for_code.state:
         await state.clear()
-        path, result = python_exec(command)
+        path, result = await asyncio.to_thread(python_exec, command)
         if path:
             await send_file_and_cleanup(bot, chat_id, path)
         else:
             await send_safe_message(bot, chat_id, result)
+        await send_screenshot_with_caption(bot, chat_id, "📸 Экран после выполнения Python")
         return True
 
     # VideoPc
@@ -91,7 +98,7 @@ async def handle_states(message: Message, bot: Bot, state: FSMContext, command: 
         await state.clear()
         try:
             seconds = min(int(command), 500)
-            path, response = record_screen(seconds)
+            path, response = await asyncio.to_thread(record_screen, seconds)
             await send_file_and_cleanup(bot, chat_id, path)
         except:
             response = '❌ Введите число секунд'
@@ -111,8 +118,8 @@ async def handle_states(message: Message, bot: Bot, state: FSMContext, command: 
     # ClipboardSet
     elif current_state == ClipboardSet.waiting_for_text.state:
         await state.clear()
-        response = set_clipboard_text(command)
-        await send_safe_message(bot, chat_id, f'Текст установлен: {response[:500]}')
+        ok, response = set_clipboard_text(command)
+        await send_safe_message(bot, chat_id, response)
         return True
 
     # KillProcess
@@ -171,8 +178,9 @@ async def handle_states(message: Message, bot: Bot, state: FSMContext, command: 
     # OpenBrowser
     elif current_state == OpenBrowser.waiting_for_url.state:
         await state.clear()
-        response = open_browser(command if command else None)
+        response = await asyncio.to_thread(open_browser, command if command else None)
         await send_safe_message(bot, chat_id, response)
+        await send_screenshot_with_caption(bot, chat_id, "📸 Экран после открытия браузера")
         return True
 
     # CreateMoreFolders

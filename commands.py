@@ -12,6 +12,7 @@ from urllib.parse import quote
 import winsound
 import time
 from datetime import datetime
+import ctypes
 
 # Сетевые
 import requests
@@ -151,11 +152,11 @@ def execute_cmd(command_text):
 
     try:
         process = Popen(cmd, shell=True, stdout=PIPE, stderr=PIPE, cwd=current_working_directory)
-        out, err = process.communicate(timeout=10)  # Таймаут 10 секунд
+        out, err = process.communicate(timeout=3600)
     except subprocess.TimeoutExpired:
         process.kill()
         out, err = process.communicate()
-        return "⚠️ Команда выполнялась слишком долго и была прервана (таймаут 10 сек)"
+        return "⚠️ Команда выполнялась больше часа и была прервана"
 
     if sys.platform.startswith('win'):
         encoding = 'cp866'
@@ -284,33 +285,26 @@ def beep_sound():
 
 
 def get_drives():
-    """Возвращает список дисков"""
+    try:
+        startupinfo = None
+        if sys.platform.startswith("win"):
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
 
-    startupinfo = None
-    if sys.platform.startswith("win"):
-        startupinfo = subprocess.STARTUPINFO()
-        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-
-    # Выполняем команду
-    process = subprocess.Popen(
-        "wmic logicaldisk get name",
-        shell=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        startupinfo=startupinfo
-    )
-
-    out, err = process.communicate()
-
-    text = out.decode("cp866", errors="ignore")
-
-    drives = []
-    for line in text.splitlines():
-        line = line.strip()
-        if line.endswith(":"):
-            drives.append(line + "\\")
-
-    return drives
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "Get-PSDrive -PSProvider FileSystem | Select-Object -ExpandProperty Root"],
+            capture_output=True, text=True,
+            startupinfo=startupinfo,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            timeout=10
+        )
+        drives = [l.strip() for l in result.stdout.splitlines() if l.strip()]
+        if not drives:
+            return "❌ Не удалось получить список дисков"
+        return "💾 Диски:\n" + "\n".join(drives)
+    except Exception as e:
+        return f"❌ Ошибка получения дисков: {e}"
 
 
 def open_browser(url=""):
@@ -369,6 +363,18 @@ def capture_pc():
     path = os.path.join(LOG_DIR, 'screenshot.jpg')
     screenshot.save(path)
     return path, f"🖱️ Координаты курсора: ({cursor_x}, {cursor_y})"
+
+
+def make_screenshot():
+    """Делает скриншот с красным кружком на месте курсора. Возвращает (path, (x, y))."""
+    cx, cy = pyautogui.position()
+    screenshot = pyautogui.screenshot()
+    draw = ImageDraw.Draw(screenshot)
+    r = 8
+    draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill='red', outline='black')
+    path = os.path.join(LOG_DIR, f'screenshot_{uuid.uuid4().hex}.jpg')
+    screenshot.save(path)
+    return path, (cx, cy)
 
 
 def record_webcam(duration_seconds=10):
@@ -442,45 +448,148 @@ def click_image(confidence=0.9):
 
 
 def get_clipboard_text():
+    """
+    Читает текст из буфера обмена Windows.
+    Возвращает (ok: bool, text_or_error: str) — всегда кортеж.
+    """
+    user32 = None
+    kernel32 = None
+    opened = False
+    handle = None
+    pointer = None
+
     try:
-        startupinfo = None
-        if sys.platform.startswith("win"):
-            startupinfo = subprocess.STARTUPINFO()
-            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
-        result = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
-            capture_output=True,
-            text=True,
-            startupinfo=startupinfo,
-            creationflags=subprocess.CREATE_NO_WINDOW
-        )
+        user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+        user32.OpenClipboard.restype = ctypes.c_bool
+        user32.CloseClipboard.restype = ctypes.c_bool
+        user32.IsClipboardFormatAvailable.argtypes = [ctypes.c_uint]
+        user32.IsClipboardFormatAvailable.restype = ctypes.c_bool
+        user32.GetClipboardData.argtypes = [ctypes.c_uint]
+        user32.GetClipboardData.restype = ctypes.c_void_p
 
-        text = result.stdout.strip()
-        return text[:3000] if text else ""
+        kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
 
-    except Exception:
-        return ""
+        if not user32.OpenClipboard(None):
+            return False, f"❌ Не удалось открыть буфер обмена (код {ctypes.get_last_error()})"
+        opened = True
+
+        CF_UNICODETEXT = 13
+        if not user32.IsClipboardFormatAvailable(CF_UNICODETEXT):
+            return False, "📋 В буфере обмена нет текста"
+
+        handle = user32.GetClipboardData(CF_UNICODETEXT)
+        if not handle:
+            return False, f"❌ Не удалось получить данные буфера (код {ctypes.get_last_error()})"
+
+        pointer = kernel32.GlobalLock(handle)
+        if not pointer:
+            return False, f"❌ Не удалось заблокировать память буфера (код {ctypes.get_last_error()})"
+
+        text = ctypes.wstring_at(pointer)
+        if not text:
+            return False, "📋 Буфер обмена пуст"
+        return True, text[:3000]
+
+    except Exception as e:
+        return False, f"❌ Не удалось получить буфер обмена: {e}"
+
+    finally:
+        if pointer is not None:
+            try:
+                kernel32.GlobalUnlock(handle)
+            except Exception:
+                pass
+        if opened and user32 is not None:
+            try:
+                user32.CloseClipboard()
+            except Exception:
+                pass
 
 
 def set_clipboard_text(text):
+    """
+    Устанавливает текст в буфер обмена Windows.
+    Возвращает (ok: bool, message: str) — всегда кортеж.
+    """
+    user32 = None
+    kernel32 = None
+    memory = None
+    clipboard_open = False
+    transferred = False
+
     try:
-        safe_text = text.replace('"', '`"')
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
-        startupinfo = None
-        if sys.platform.startswith("win"):
-            startupinfo = subprocess.STARTUPINFO()
-            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+        user32.OpenClipboard.restype = ctypes.c_bool
+        user32.EmptyClipboard.restype = ctypes.c_bool
+        user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
+        user32.SetClipboardData.restype = ctypes.c_void_p
+        user32.CloseClipboard.restype = ctypes.c_bool
 
-        subprocess.run(
-            ["powershell", "-NoProfile", "-Command", f"Set-Clipboard -Value \"{safe_text}\""],
-            capture_output=True,
-            startupinfo=startupinfo,
-            creationflags=subprocess.CREATE_NO_WINDOW
-        )
-        return True
-    except Exception:
-        return False
+        kernel32.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+        kernel32.GlobalAlloc.restype = ctypes.c_void_p
+        kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalUnlock.restype = ctypes.c_bool
+        kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalFree.restype = ctypes.c_void_p
+
+        data = str(text).encode("utf-16-le") + b"\x00\x00"
+
+        # GMEM_MOVEABLE = 0x0002
+        memory = kernel32.GlobalAlloc(0x0002, len(data))
+        if not memory:
+            raise OSError("Не удалось выделить память")
+
+        pointer = kernel32.GlobalLock(memory)
+        if not pointer:
+            raise OSError("Не удалось получить доступ к памяти")
+
+        try:
+            ctypes.memmove(pointer, data, len(data))
+        finally:
+            kernel32.GlobalUnlock(memory)
+
+        if not user32.OpenClipboard(None):
+            raise OSError(f"Не удалось открыть буфер обмена (код {ctypes.get_last_error()})")
+        clipboard_open = True
+
+        if not user32.EmptyClipboard():
+            raise OSError(f"Не удалось очистить буфер обмена (код {ctypes.get_last_error()})")
+
+        # CF_UNICODETEXT = 13
+        if not user32.SetClipboardData(13, memory):
+            raise OSError(f"Не удалось записать текст в буфер обмена (код {ctypes.get_last_error()})")
+
+        # ВАЖНО: после успешного SetClipboardData память принадлежит системе,
+        # GlobalFree вызывать НЕЛЬЗЯ — иначе двойное освобождение.
+        transferred = True
+
+        return True, "✅ Текст помещён в буфер обмена"
+
+    except Exception as e:
+        return False, f"❌ Не удалось вставить текст в буфер обмена: {e}"
+
+    finally:
+        if clipboard_open and user32 is not None:
+            try:
+                user32.CloseClipboard()
+            except Exception:
+                pass
+
+        if memory and not transferred and kernel32 is not None:
+            try:
+                kernel32.GlobalFree(memory)
+            except Exception:
+                pass
 
 
 def record_screen(duration_seconds=60):
@@ -714,8 +823,8 @@ def get_keylog_file():
 
 
 def get_user_log_file():
-    with open(LOG_FILE, "w") as f:
-        f.write("-------------------------------------------------\n")
+    with open(LOG_FILE, "a", encoding="utf-8") as f:
+        f.write("\n\n-------------------------------------------------\n")
         f.write(" Log: " + strftime("%b %d@%H:%M") + "\n")
     return LOG_FILE
 

@@ -3,8 +3,8 @@ import sys
 import ctypes
 
 # Основные настройки
-KNOWN_IDS = ['...']
-TOKEN = '...'
+KNOWN_IDS = ['11111111']
+TOKEN = '11111:FFFFEEEFFFEFEFEF'
 
 if getattr(sys, 'frozen', False):
     BASE_DIR = os.path.join(os.environ['APPDATA'], 'SYSTEM')
